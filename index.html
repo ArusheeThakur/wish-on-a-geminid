@@ -15,13 +15,15 @@
       <canvas class="water"></canvas>
       <div class="mist">
         <img src="/landscape/lake-mist.webp" alt="" />
+        <img src="/landscape/lake-mist.webp" alt="" />
       </div>
       <div class="shade"></div>
       <img class="vegetation vegetation--left" src="/landscape/vegetation-left.webp" alt="" />
       <img class="vegetation vegetation--right" src="/landscape/vegetation-right.webp" alt="" />
     </div>
+    <canvas class="wish-sky" aria-hidden="true"></canvas>
 
-    <main class="experience">
+    <main class="experience" data-phase="writing">
       <section class="wish" aria-labelledby="wish-title">
         <p class="event">The Geminids <span aria-hidden="true">·</span> Dec 13–14, 2026</p>
         <h1 id="wish-title">Wish on a <em>Geminid.</em></h1>
@@ -29,12 +31,20 @@
 
         <form class="wish-form">
           <div class="wish-form__controls">
-            <label class="visually-hidden" for="wish">Your wish</label>
-            <input id="wish" name="wish" type="text" placeholder="I wish for..." maxlength="100" autocomplete="off" required />
+            <div class="wish-field">
+              <label class="visually-hidden" for="wish">Your wish</label>
+              <textarea id="wish" rows="1" dir="auto" placeholder="I wish for..." maxlength="100" autocomplete="off" enterkeyhint="send" required></textarea>
+              <div class="wish-echo" dir="auto" aria-hidden="true">&nbsp;</div>
+            </div>
             <button class="release" type="submit">Release your wish <span aria-hidden="true">↗</span></button>
           </div>
-          <p class="wish-form__status" role="status"></p>
         </form>
+      </section>
+
+      <section class="confirmation" aria-labelledby="confirmation-title" hidden>
+        <h2 id="confirmation-title" tabindex="-1">Your wish is on its way.</h2>
+        <p>Somewhere out there, the universe is listening.</p>
+        <button class="again" type="button">Make another wish</button>
       </section>
 
       <footer class="closing">

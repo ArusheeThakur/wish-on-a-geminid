@@ -1,5 +1,9 @@
-const range = (min: number, max: number) => min + Math.random() * (max - min)
-const clamp = (value: number) => Math.max(0, Math.min(1, value))
+export const range = (min: number, max: number) => min + Math.random() * (max - min)
+export const clamp = (value: number) => Math.max(0, Math.min(1, value))
+export const smooth = (value: number) => {
+  const t = clamp(value)
+  return t * t * (3 - 2 * t)
+}
 
 export interface Meteor {
   born: number
@@ -22,17 +26,19 @@ export interface MeteorFrame {
   head: number
 }
 
-export function makeMeteor(now: number, width: number, skyHeight: number, first: boolean): Meteor {
-  const startX = width * (first ? .86 : range(.22, .98))
-  const startY = skyHeight * (first ? .16 : range(.12, .39))
-  const radiantX = width * .98
-  const radiantY = -skyHeight * .01
-  const angle = Math.atan2(startY - radiantY, startX - radiantX) + (first ? .24 : range(-.09, .19))
+export function makeMeteor(now: number, width: number, openSky: number, first: boolean, region?: number): Meteor {
+  const accent = first || Math.random() < (region === undefined ? .27 : .52)
+  const startX = width * (first ? .87 : region ?? range(.12, .95))
+  const startY = openSky * (first ? .29 : range(.10, .59))
+  const radiantX = width * (first ? .99 : range(.74, .99))
+  const radiantY = -openSky * range(.08, .37)
+  const angle = Math.atan2(startY - radiantY, startX - radiantX) + (first ? .19 : range(-.12, .13))
   const dx = Math.cos(angle)
   const dy = Math.sin(angle)
-  const reach = Math.hypot(width, skyHeight)
-  const travel = Math.min(reach * (first ? .27 : range(.14, .30)), (skyHeight * .90 - startY) / Math.max(.01, dy))
-  const brightness = first ? .93 : range(.37, .94)
+  const reach = Math.hypot(width, openSky)
+  const travel = Math.min(reach * (accent ? range(.19, .33) : range(.105, .25)),
+    (openSky - startY) / Math.max(.01, dy))
+  const brightness = accent ? range(.83, 1) : range(region === undefined ? .41 : .57, .74)
 
   return {
     born: now,
@@ -40,68 +46,85 @@ export function makeMeteor(now: number, width: number, skyHeight: number, first:
     startY,
     dx,
     dy,
-    duration: first ? .86 : range(.64, 1.08),
+    duration: accent ? range(.67, .98) : range(.47, .77),
     travel,
-    length: reach * (first ? .185 : range(.10, .21)),
+    length: reach * (accent ? range(.16, .23) : range(.08, .16)),
     brightness,
-    reflects: first || brightness > .75,
+    reflects: accent,
   }
 }
 
 export function sampleMeteor(meteor: Meteor, now: number): MeteorFrame | undefined {
   const age = now - meteor.born
   const progress = clamp(age / meteor.duration)
-  const afterglow = clamp((age - meteor.duration) / .56)
+  const afterglow = clamp((age - meteor.duration) / .57)
   if (afterglow === 1) return
 
-  const distance = meteor.travel * (.26 * progress + .74 * progress ** 1.44)
-  const ignition = clamp(age / .16)
-  const light = meteor.brightness * ignition * (1 - afterglow) ** 2.3
-  const head = light * (1 - clamp((progress - .84) / .16))
+  const distance = meteor.travel * (.32 * progress + .68 * progress ** 1.47)
+  const light = meteor.brightness * smooth(age / .15) * (1 - afterglow) ** 2.3
+  const head = light * (1 - smooth((progress - .73) / .27))
   return {
     x: meteor.startX + distance * meteor.dx,
     y: meteor.startY + distance * meteor.dy,
-    length: Math.min(distance, meteor.length) * (1 - .18 * afterglow),
+    length: Math.min(distance, meteor.length) * (1 - .22 * afterglow),
     light,
     head,
   }
 }
 
-export function drawMeteor(ctx: CanvasRenderingContext2D, meteor: Meteor, frame: MeteorFrame) {
-  const { x, y, length, light, head } = frame
-  if (length < 1 || light < .007) return
-  const tailX = x - meteor.dx * length
-  const tailY = y - meteor.dy * length
-  const normalX = -meteor.dy
-  const normalY = meteor.dx
+const palettes = {
+  silver: { haze: '146, 179, 230', edge: '188, 213, 248', core: '241, 247, 255', width: 1, radius: 11 },
+  gold: { haze: '255, 171, 87', edge: '255, 209, 147', core: '255, 247, 223', width: 2.15, radius: 36 },
+}
 
-  function trail(thickness: number, color: string, opacity: number) {
+type GlowColor = keyof typeof palettes
+
+export function drawGlow(ctx: CanvasRenderingContext2D, x: number, y: number, light: number, color: GlowColor, size = 1) {
+  if (light < .01) return
+  const palette = palettes[color]
+  const radius = palette.radius * size
+  const glow = ctx.createRadialGradient(x, y, 0, x, y, radius)
+  glow.addColorStop(0, `rgba(${palette.core}, ${light})`)
+  glow.addColorStop(.105, `rgba(${palette.core}, ${light * .87})`)
+  glow.addColorStop(.24, `rgba(${palette.edge}, ${light * .37})`)
+  glow.addColorStop(.53, `rgba(${palette.haze}, ${light * .13})`)
+  glow.addColorStop(1, `rgba(${palette.haze}, 0)`)
+  ctx.fillStyle = glow
+  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
+}
+
+export function drawStreak(ctx: CanvasRenderingContext2D, frame: MeteorFrame, dx: number, dy: number, color: GlowColor) {
+  const { x, y, length, light, head } = frame
+  if (light < .006) return
+  const palette = palettes[color]
+  const tailX = x - dx * length
+  const tailY = y - dy * length
+  const normalX = -dy
+  const normalY = dx
+
+  function trail(thickness: number, tint: string, opacity: number) {
     const gradient = ctx.createLinearGradient(tailX, tailY, x, y)
-    gradient.addColorStop(0, `rgba(${color}, 0)`)
-    gradient.addColorStop(.46, `rgba(${color}, ${opacity * .23})`)
-    gradient.addColorStop(.85, `rgba(${color}, ${opacity * .68})`)
-    gradient.addColorStop(1, `rgba(${color}, ${opacity})`)
+    gradient.addColorStop(0, `rgba(${tint}, 0)`)
+    gradient.addColorStop(.38, `rgba(${tint}, ${opacity * .16})`)
+    gradient.addColorStop(.8, `rgba(${tint}, ${opacity * .49})`)
+    gradient.addColorStop(1, `rgba(${tint}, ${opacity})`)
+    const half = thickness * palette.width
     ctx.fillStyle = gradient
     ctx.beginPath()
     ctx.moveTo(tailX, tailY)
-    ctx.lineTo(x + normalX * thickness, y + normalY * thickness)
-    ctx.lineTo(x + meteor.dx * thickness * .4, y + meteor.dy * thickness * .4)
-    ctx.lineTo(x - normalX * thickness, y - normalY * thickness)
-    ctx.closePath()
+    ctx.quadraticCurveTo(x - dx * length * .30 + normalX * half * .30,
+      y - dy * length * .30 + normalY * half * .30, x + normalX * half, y + normalY * half)
+    ctx.lineTo(x + dx * half * .48, y + dy * half * .48)
+    ctx.lineTo(x - normalX * half, y - normalY * half)
+    ctx.quadraticCurveTo(x - dx * length * .30 - normalX * half * .30,
+      y - dy * length * .30 - normalY * half * .30, tailX, tailY)
     ctx.fill()
   }
 
-  trail(5.5, '146, 179, 230', light * .13)
-  trail(2.6, '188, 213, 248', light * .30)
-  trail(.87, '240, 246, 255', light * .96)
-
-  if (head < .01) return
-  const radius = 11
-  const glow = ctx.createRadialGradient(x, y, 0, x, y, radius)
-  glow.addColorStop(0, `rgba(249, 252, 255, ${head})`)
-  glow.addColorStop(.14, `rgba(223, 235, 255, ${head * .72})`)
-  glow.addColorStop(.42, `rgba(160, 197, 249, ${head * .19})`)
-  glow.addColorStop(1, 'rgba(121, 159, 218, 0)')
-  ctx.fillStyle = glow
-  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
+  if (length >= 1) {
+    trail(5.5, palette.haze, light * .16)
+    trail(2.45, palette.edge, light * .35)
+    trail(.78, palette.core, light * .97)
+  }
+  drawGlow(ctx, x, y, head, color)
 }

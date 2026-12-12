@@ -1,4 +1,4 @@
-import { drawMeteor, makeMeteor, sampleMeteor, type Meteor, type MeteorFrame } from './meteor'
+import { drawStreak, makeMeteor, range, sampleMeteor, type Meteor, type MeteorFrame } from './meteor'
 
 // Coordinates of individual stars in the supplied 2720 × 1530 landscape.
 const starPositions = [
@@ -14,7 +14,7 @@ const stars = starPositions.map(([x, y], index) => ({
   radius: 1.55 + ((index * 13) % 8) * .19,
   period: 2.8 + ((index * 7) % 11) * .39,
   phase: index * 2.399,
-  brightness: .15 + ((index * 3) % 7) * .039,
+  brightness: .22 + ((index * 3) % 7) * .048,
 }))
 
 // This scanline sits just below the foreground treeline across the entire source image.
@@ -41,20 +41,41 @@ function makeStarSprite() {
   return sprite
 }
 
-function drawReflection(ctx: CanvasRenderingContext2D, frame: MeteorFrame, now: number, skyHeight: number, waterHeight: number) {
-  const depth = .1 + .79 * (1 - frame.y / skyHeight)
-  const y = waterHeight * depth
-  const width = 9 + depth * 37
-  const x = frame.x + Math.sin(now * 3 + depth * 9) * 2
+export type Reflection = Pick<MeteorFrame, 'x' | 'y' | 'light'>
 
-  for (let index = 0; index < 5; index++) {
-    const rowX = x + Math.sin(index * 2.7 + now * 4) * width * .21
-    const rowY = y + (index - 2) * (1.3 + depth)
+const ripple = (row: number, depth: number, now: number) => depth ** .74 *
+  (Math.sin(row * .14 - now * 1.8) * 1.22 + Math.sin(row * .049 + now * .93) * 2.15)
+
+function drawReflection(ctx: CanvasRenderingContext2D, frame: Reflection, now: number, skyHeight: number, waterHeight: number, gold = false) {
+  const depth = .12 + .70 * (1 - frame.y / skyHeight)
+  const y = waterHeight * depth
+  const width = (14 + depth * 41) * (gold ? 2.6 : 1)
+  const x = frame.x + ripple(y, depth, now) * (gold ? 2.4 : 1.2)
+  const tint = gold ? '255, 207, 145' : '189, 215, 255'
+  const spread = gold ? 1.8 : 1.3
+  const bands = gold ? 9 : 5
+  const halfBands = Math.floor(bands / 2)
+
+  ctx.save()
+  ctx.translate(x, y)
+  ctx.scale(width, spread * (halfBands + 1) * 1.65)
+  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
+  glow.addColorStop(0, `rgba(${tint}, ${frame.light * (gold ? .32 : .13)})`)
+  glow.addColorStop(1, `rgba(${tint}, 0)`)
+  ctx.fillStyle = glow
+  ctx.fillRect(-1, -1, 2, 2)
+  ctx.restore()
+
+  for (let index = 0; index < bands; index++) {
+    const distance = index - halfBands
+    const rowY = y + distance * (spread + depth)
+    const rowX = x + ripple(rowY, depth, now) * 2.4 + Math.sin(index * 2.7 + now * 3.6) * width * .17
     const half = width * (.32 + .16 * Math.cos(index * 2.9))
     const gradient = ctx.createLinearGradient(rowX - half, rowY, rowX + half, rowY)
-    gradient.addColorStop(0, 'rgba(189, 215, 255, 0)')
-    gradient.addColorStop(.5, `rgba(189, 215, 255, ${frame.light * (.11 - .015 * Math.abs(index - 2))})`)
-    gradient.addColorStop(1, 'rgba(189, 215, 255, 0)')
+    const strength = (gold ? .28 : .15) * (1 - .12 * Math.abs(distance))
+    gradient.addColorStop(0, `rgba(${tint}, 0)`)
+    gradient.addColorStop(.5, `rgba(${tint}, ${frame.light * strength})`)
+    gradient.addColorStop(1, `rgba(${tint}, 0)`)
     ctx.fillStyle = gradient
     ctx.fillRect(rowX - half, rowY, half * 2, .9 + depth * .35)
   }
@@ -73,9 +94,10 @@ export function animateScene(
 
   const starSprite = makeStarSprite()
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
-  const rippleMargin = 3
+  const rippleMargin = 5
   let width = 0
   let skyHeight = 0
+  let openSky = 0
   let waterHeight = 0
   let scale = 1
   let imageX = 0
@@ -87,7 +109,10 @@ export function animateScene(
   let previousWaterDraw = -Infinity
   let firstMeteor = true
   let nextMeteor = Infinity
-  let meteor: Meteor | undefined
+  let meteors: Meteor[] = []
+  let response: { at: number; region: number }[] = []
+  let signatureActive = false
+  let goldenReflection: Reflection | undefined
 
   function resize() {
     const { width: viewportWidth, height } = stage.getBoundingClientRect()
@@ -101,6 +126,8 @@ export function animateScene(
     imageX = (width - photoWidth * scale) * parseFloat(css.getPropertyValue('--photo-x')) / 100
     imageY = (height - photoHeight * scale) * parseFloat(css.getPropertyValue('--photo-y')) / 100
     skyHeight = Math.floor(imageY + firstWaterRow * scale)
+    // The leftmost mountain peaks are below this line in the master photograph.
+    openSky = Math.max(0, imageY + photoHeight * scale * .51)
     waterHeight = height - skyHeight
     water.style.top = `${skyHeight}px`
 
@@ -125,7 +152,7 @@ export function animateScene(
     }
   }
 
-  function drawSky(ctx: CanvasRenderingContext2D, now: number, frame?: MeteorFrame) {
+  function drawSky(ctx: CanvasRenderingContext2D, now: number, frames: { meteor: Meteor; frame: MeteorFrame }[]) {
     ctx.clearRect(0, 0, width, skyHeight)
     for (const star of stars) {
       const x = imageX + star.x * scale
@@ -137,41 +164,66 @@ export function animateScene(
       ctx.drawImage(starSprite, x - radius, y - radius, radius * 2, radius * 2)
     }
     ctx.globalAlpha = 1
-    if (meteor && frame) drawMeteor(ctx, meteor, frame)
+    for (const { meteor, frame } of frames) drawStreak(ctx, frame, meteor.dx, meteor.dy, 'silver')
   }
 
-  function drawWater(ctx: CanvasRenderingContext2D, now: number, frame?: MeteorFrame) {
+  function drawWater(ctx: CanvasRenderingContext2D, now: number, frames: { meteor: Meteor; frame: MeteorFrame }[]) {
     if (!hasWaterTexture) return
     ctx.clearRect(0, 0, width, waterHeight)
     const strip = Math.max(3, Math.round(water.height / 58))
     for (let row = 0; row < water.height; row += strip) {
       const depth = row / water.height
-      const offset = depth ** .8 * (Math.sin(row * .135 - now * 1.52) * .65 + Math.sin(row * .048 + now * .78) * 1.12)
+      const offset = ripple(row / waterRatio, depth, now)
       const stripHeight = Math.min(strip, water.height - row)
       ctx.drawImage(waterTexture, (rippleMargin - offset) * waterRatio, row, width * waterRatio, stripHeight,
         0, row / waterRatio, width, stripHeight / waterRatio)
     }
-    if (meteor?.reflects && frame && frame.light > .01) {
-      drawReflection(ctx, frame, now, skyHeight, waterHeight)
+    // Small moving highlights follow the bright columns already in the photograph.
+    for (let index = 0; index < 4; index++) {
+      const depth = .36 + index * .143
+      const row = depth * waterHeight
+      const center = imageX + [.43, .58, .61, .48][index] * photo.naturalWidth * scale
+      const x = center + 4 * ripple(row, depth, now + index)
+      const span = 19 + width * .026
+      ctx.globalAlpha = .022 + .032 * (.5 + .5 * Math.sin(now * (.69 + index * .17) + index * 2.3))
+      ctx.drawImage(starSprite, x - span, row - 1.5, span * 2, 3)
     }
+    ctx.globalAlpha = 1
+    for (const { meteor, frame } of frames) {
+      if (meteor.reflects && frame.light > .025) drawReflection(ctx, frame, now, skyHeight, waterHeight)
+    }
+    if (goldenReflection) drawReflection(ctx, goldenReflection, now, skyHeight, waterHeight, true)
   }
 
   function tick(timestamp: number) {
     const now = timestamp / 1000
-    if (now >= nextMeteor && !meteor && width && skyHeight) {
-      meteor = makeMeteor(now, width, skyHeight, firstMeteor)
+    if (now >= nextMeteor && width && openSky > 20) {
+      meteors.push(makeMeteor(now, width, openSky, firstMeteor))
       firstMeteor = false
-      nextMeteor = now + 6 + Math.random() * 7
+      nextMeteor = now + (Math.random() < .12 ? range(.53, .84) : range(1.19, 2.25))
     }
 
-    const frame = meteor && sampleMeteor(meteor, now)
-    if (!frame) meteor = undefined
-    if (frame || now - previousDraw > 1 / 30) {
-      drawSky(skyCtx, now, frame)
+    while (response.length && now >= response[0].at) {
+      const { at, region } = response.shift()!
+      if (now - at < .4 && openSky > 20) meteors.push(makeMeteor(at, width, openSky, false, region))
+    }
+
+    const frames = meteors.flatMap(meteor => {
+      const frame = sampleMeteor(meteor, now)
+      if (!frame) return []
+      if (signatureActive) {
+        frame.light *= .73
+        frame.head *= .73
+      }
+      return [{ meteor, frame }]
+    })
+    meteors = frames.map(({ meteor }) => meteor)
+    if (frames.length || now - previousDraw >= .028) {
+      drawSky(skyCtx, now, frames)
       previousDraw = now
     }
-    if (now - previousWaterDraw > 1 / 30) {
-      drawWater(waterCtx, now, frame)
+    if (now - previousWaterDraw >= .028) {
+      drawWater(waterCtx, now, frames)
       previousWaterDraw = now
     }
     animation = requestAnimationFrame(tick)
@@ -179,14 +231,15 @@ export function animateScene(
 
   function syncMotion() {
     cancelAnimationFrame(animation)
-    meteor = undefined
+    meteors = []
+    response = []
     if (motion.matches || document.hidden) {
       skyCtx.clearRect(0, 0, width, skyHeight)
       waterCtx.clearRect(0, 0, width, waterHeight)
       return
     }
     const now = performance.now() / 1000
-    nextMeteor = firstMeteor ? Math.max(.72, now + .22) : now + 2 + Math.random() * 4
+    nextMeteor = firstMeteor ? Math.max(.66, now + .16) : now + range(.4, 1.2)
     animation = requestAnimationFrame(tick)
   }
 
@@ -196,4 +249,18 @@ export function animateScene(
   motion.addEventListener('change', syncMotion)
   resize()
   syncMotion()
+
+  return {
+    setGoldReflection(reflection?: Reflection) { goldenReflection = reflection },
+    setSignatureActive(active: boolean) { signatureActive = active },
+    respond() {
+      if (motion.matches || document.hidden) return
+      const now = performance.now() / 1000
+      response = [[.08, .73], [.42, .35], [.87, .85], [1.28, .54], [1.83, .67]].map(([offset, region]) => ({
+        at: now + offset + range(0, .09),
+        region: region + range(-.035, .035),
+      }))
+      nextMeteor = now + range(2.15, 2.6)
+    },
+  }
 }

@@ -1,6 +1,6 @@
 # Wish on a Geminid
 
-A moonless lakeside view of the Geminid meteor shower for December 13–14, 2026. The supplied landscape, mist, and vegetation are layered with a Canvas 2D sky and lake surface. The wish form validates input in the browser and keeps the text in the field during Stage 1.
+A moonless lakeside view of the Geminid meteor shower for December 13–14, 2026. Canvas 2D animates the sky and lake surface over the supplied landscape. Release a wish to watch its letters gather into a golden meteor, followed by a brief silver shower.
 
 ## Run locally
 
@@ -18,4 +18,4 @@ npm run build
 npm run preview
 ```
 
-Vite writes the production files to `dist/`. The Vercel configuration uses that directory and the same build command. The site uses local assets and respects the visitor’s reduced-motion setting.
+Vite writes the production files to `dist/`. The Vercel configuration uses that directory and the same build command. Wishes stay in browser memory for the duration of the interaction. Visitors who prefer reduced motion see a gentle crossfade to the confirmation.

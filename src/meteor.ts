@@ -5,14 +5,31 @@ export const smooth = (value: number) => {
   return t * t * (3 - 2 * t)
 }
 
+const radians = Math.PI / 180
+const sharedAngle = -18 * radians
+const shallowestAngle = -6.5 * radians
+
+export function rightwardFlight(width: number, x: number, y: number, top: number, variation = 0, padding = 14) {
+  const edge = width + padding
+  const rise = Math.max(1, y - top)
+  const startX = Math.max(x, edge - rise / Math.tan(-shallowestAngle))
+  const run = edge - startX
+  const angle = Math.max(sharedAngle + variation * radians, -Math.atan2(rise, run))
+  const dx = Math.cos(angle)
+  return { x: startX, y, dx, dy: Math.sin(angle), exitDistance: run / dx }
+}
+
+export const trailHasExited = (x: number, length: number, dx: number, width: number, padding: number) =>
+  x - length * dx >= width + padding
+
 export interface Meteor {
   born: number
   startX: number
   startY: number
   dx: number
   dy: number
-  duration: number
-  travel: number
+  speed: number
+  flicker: number
   length: number
   brightness: number
   reflects: boolean
@@ -28,47 +45,43 @@ export interface MeteorFrame {
 
 export function makeMeteor(now: number, width: number, openSky: number, first: boolean, region?: number): Meteor {
   const accent = first || Math.random() < (region === undefined ? .27 : .52)
-  const startX = width * (first ? .87 : region ?? range(.12, .95))
-  const startY = openSky * (first ? .29 : range(.10, .59))
-  const radiantX = width * (first ? .99 : range(.74, .99))
-  const radiantY = -openSky * range(.08, .37)
-  const angle = Math.atan2(startY - radiantY, startX - radiantX) + (first ? .19 : range(-.12, .13))
-  const dx = Math.cos(angle)
-  const dy = Math.sin(angle)
+  const x = width * (first ? .54 : region ?? range(.07, .84))
+  const variation = first ? 4 : range(-10, 10)
+  const top = Math.min(15, openSky * .25)
+  const preferredY = openSky * (first ? .53 : range(.20, .85))
+  const rise = (width + 14 - x) * Math.tan(-(sharedAngle + variation * radians))
+  const y = Math.min(openSky - 3, Math.max(preferredY, top + rise * range(.74, 1.12)))
+  const route = rightwardFlight(width, x, y, top, variation)
   const reach = Math.hypot(width, openSky)
-  const travel = Math.min(reach * (accent ? range(.19, .33) : range(.105, .25)),
-    (openSky - startY) / Math.max(.01, dy))
   const brightness = accent ? range(.83, 1) : range(region === undefined ? .41 : .57, .74)
 
   return {
     born: now,
-    startX,
-    startY,
-    dx,
-    dy,
-    duration: accent ? range(.67, .98) : range(.47, .77),
-    travel,
-    length: reach * (accent ? range(.16, .23) : range(.08, .16)),
+    startX: route.x,
+    startY: route.y,
+    dx: route.dx,
+    dy: route.dy,
+    speed: Math.max(105 + width * .21, route.exitDistance / (accent ? range(.64, 1.10) : range(.52, .96))),
+    flicker: range(2.1, 5.8),
+    length: Math.min(reach * (accent ? range(.14, .22) : range(.075, .16)), route.exitDistance * .78 + 25),
     brightness,
     reflects: accent,
   }
 }
 
-export function sampleMeteor(meteor: Meteor, now: number): MeteorFrame | undefined {
+export function sampleMeteor(meteor: Meteor, now: number, width: number): MeteorFrame | undefined {
   const age = now - meteor.born
-  const progress = clamp(age / meteor.duration)
-  const afterglow = clamp((age - meteor.duration) / .57)
-  if (afterglow === 1) return
-
-  const distance = meteor.travel * (.32 * progress + .68 * progress ** 1.47)
-  const light = meteor.brightness * smooth(age / .15) * (1 - afterglow) ** 2.3
-  const head = light * (1 - smooth((progress - .73) / .27))
+  const distance = meteor.speed * age
+  const length = Math.min(distance, meteor.length)
+  const x = meteor.startX + distance * meteor.dx
+  if (trailHasExited(x, length, meteor.dx, width, 14)) return
+  const light = meteor.brightness * smooth(age / .10) * (.93 + .07 * Math.sin(age * meteor.flicker))
   return {
-    x: meteor.startX + distance * meteor.dx,
+    x,
     y: meteor.startY + distance * meteor.dy,
-    length: Math.min(distance, meteor.length) * (1 - .22 * afterglow),
+    length,
     light,
-    head,
+    head: light,
   }
 }
 

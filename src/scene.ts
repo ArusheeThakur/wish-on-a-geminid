@@ -112,6 +112,7 @@ export function animateScene(
   let meteors: Meteor[] = []
   let response: { at: number; region: number }[] = []
   let signatureActive = false
+  let silverLight = 1
   let goldenReflection: Reflection | undefined
 
   function resize() {
@@ -208,13 +209,12 @@ export function animateScene(
       if (now - at < .4 && openSky > 20) meteors.push(makeMeteor(at, width, openSky, false, region))
     }
 
+    silverLight += ((signatureActive ? .71 : 1) - silverLight) * .13
     const frames = meteors.flatMap(meteor => {
-      const frame = sampleMeteor(meteor, now)
+      const frame = sampleMeteor(meteor, now, width)
       if (!frame) return []
-      if (signatureActive) {
-        frame.light *= .73
-        frame.head *= .73
-      }
+      frame.light *= silverLight
+      frame.head *= silverLight
       return [{ meteor, frame }]
     })
     meteors = frames.map(({ meteor }) => meteor)
@@ -251,12 +251,13 @@ export function animateScene(
   syncMotion()
 
   return {
+    skyClearance() { return openSky },
     setGoldReflection(reflection?: Reflection) { goldenReflection = reflection },
     setSignatureActive(active: boolean) { signatureActive = active },
     respond() {
       if (motion.matches || document.hidden) return
       const now = performance.now() / 1000
-      response = [[.08, .73], [.42, .35], [.87, .85], [1.28, .54], [1.83, .67]].map(([offset, region]) => ({
+      response = [[.02, .68], [.38, .22], [.79, .75], [1.27, .42], [1.76, .56]].map(([offset, region]) => ({
         at: now + offset + range(0, .09),
         region: region + range(-.035, .035),
       }))

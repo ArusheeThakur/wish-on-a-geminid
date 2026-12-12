@@ -1,4 +1,4 @@
-import { drawStreak, makeMeteor, range, sampleMeteor, type Meteor, type MeteorFrame } from './meteor'
+import { drawGlow, smooth, drawStreak, makeMeteor, range, sampleMeteor, type Meteor, type MeteorFrame } from './meteor'
 
 // Coordinates of individual stars in the supplied 2720 × 1530 landscape.
 const starPositions = [
@@ -41,45 +41,10 @@ function makeStarSprite() {
   return sprite
 }
 
-export type Reflection = Pick<MeteorFrame, 'x' | 'y' | 'light'>
+export type Reflection = Pick<MeteorFrame, 'x' | 'y' | 'light'> & Partial<Pick<MeteorFrame, 'length' | 'head'>> & { dx?: number; dy?: number }
 
 const ripple = (row: number, depth: number, now: number) => depth ** .74 *
   (Math.sin(row * .14 - now * 1.8) * 1.22 + Math.sin(row * .049 + now * .93) * 2.15)
-
-function drawReflection(ctx: CanvasRenderingContext2D, frame: Reflection, now: number, skyHeight: number, waterHeight: number, gold = false) {
-  const depth = .12 + .70 * (1 - frame.y / skyHeight)
-  const y = waterHeight * depth
-  const width = (14 + depth * 41) * (gold ? 2.6 : 1)
-  const x = frame.x + ripple(y, depth, now) * (gold ? 2.4 : 1.2)
-  const tint = gold ? '255, 207, 145' : '189, 215, 255'
-  const spread = gold ? 1.8 : 1.3
-  const bands = gold ? 9 : 5
-  const halfBands = Math.floor(bands / 2)
-
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.scale(width, spread * (halfBands + 1) * 1.65)
-  const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, 1)
-  glow.addColorStop(0, `rgba(${tint}, ${frame.light * (gold ? .32 : .13)})`)
-  glow.addColorStop(1, `rgba(${tint}, 0)`)
-  ctx.fillStyle = glow
-  ctx.fillRect(-1, -1, 2, 2)
-  ctx.restore()
-
-  for (let index = 0; index < bands; index++) {
-    const distance = index - halfBands
-    const rowY = y + distance * (spread + depth)
-    const rowX = x + ripple(rowY, depth, now) * 2.4 + Math.sin(index * 2.7 + now * 3.6) * width * .17
-    const half = width * (.32 + .16 * Math.cos(index * 2.9))
-    const gradient = ctx.createLinearGradient(rowX - half, rowY, rowX + half, rowY)
-    const strength = (gold ? .28 : .15) * (1 - .12 * Math.abs(distance))
-    gradient.addColorStop(0, `rgba(${tint}, 0)`)
-    gradient.addColorStop(.5, `rgba(${tint}, ${frame.light * strength})`)
-    gradient.addColorStop(1, `rgba(${tint}, 0)`)
-    ctx.fillStyle = gradient
-    ctx.fillRect(rowX - half, rowY, half * 2, .9 + depth * .35)
-  }
-}
 
 export function animateScene(
   stage: HTMLElement,
@@ -93,6 +58,23 @@ export function animateScene(
   const [skyCtx, waterCtx, textureCtx] = contexts
 
   const starSprite = makeStarSprite()
+  const reflectedSky = document.createElement('canvas')
+  const reflectedCtx = reflectedSky.getContext('2d')!
+  let ember: { x: number; y: number; born: number } | undefined
+  let finalStar: Reflection | undefined
+
+  function settleStar(now: number) {
+    if (!ember) { finalStar = undefined; return }
+    const progress = motion.matches ? 1 : smooth((now - ember.born) / 1.9)
+    const starX = width * .5
+    const starY = skyHeight * .67
+    const shimmer = motion.matches ? .86 : .76 + .12 * Math.sin(now * 2.1) + .07 * Math.sin(now * 3.7)
+    finalStar = {
+      x: ember.x + (starX - ember.x) * progress,
+      y: ember.y + (starY - ember.y) * progress,
+      light: shimmer,
+    }
+  }
   const lighting = document.createElement('canvas')
   lighting.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:screen;pointer-events:none'
   stage.querySelector('.shade')!.before(lighting)
@@ -136,6 +118,8 @@ export function animateScene(
     // The leftmost mountain peaks are below this line in the master photograph.
     openSky = Math.max(0, imageY + photoHeight * scale * .51)
     waterHeight = height - skyHeight
+    reflectedSky.width = Math.ceil(width)
+    reflectedSky.height = Math.ceil(skyHeight)
     lighting.width = Math.ceil(width)
     lighting.height = Math.ceil(height)
     water.style.top = `${skyHeight}px`
@@ -226,7 +210,19 @@ export function animateScene(
       ctx.drawImage(starSprite, x - radius, y - radius, radius * 2, radius * 2)
     }
     ctx.globalAlpha = 1
-    for (const { meteor, frame } of frames) drawStreak(ctx, frame, meteor.dx, meteor.dy, 'silver')
+    reflectedCtx.clearRect(0, 0, width, skyHeight)
+    for (const { meteor, frame } of frames) {
+      drawStreak(ctx, frame, meteor.dx, meteor.dy, meteor.tint, meteor.depth)
+      drawStreak(reflectedCtx, frame, meteor.dx, meteor.dy, meteor.tint, meteor.depth * 1.5)
+    }
+    if (goldenReflection) {
+      const gold = goldenReflection
+      drawStreak(reflectedCtx, { ...gold, length: gold.length ?? 0, head: gold.head ?? gold.light }, gold.dx ?? 1, gold.dy ?? 0, 'gold')
+    }
+    if (finalStar) {
+      drawGlow(ctx, finalStar.x, finalStar.y, finalStar.light, 'gold', .36)
+      drawGlow(reflectedCtx, finalStar.x, finalStar.y, finalStar.light, 'gold', .36)
+    }
   }
 
   function drawWater(ctx: CanvasRenderingContext2D, now: number, frames: { meteor: Meteor; frame: MeteorFrame }[]) {
@@ -251,14 +247,52 @@ export function animateScene(
       ctx.drawImage(starSprite, x - span, row - 1.5, span * 2, 3)
     }
     ctx.globalAlpha = 1
-    for (const { meteor, frame } of frames) {
-      if (meteor.reflects && frame.light > .025) drawReflection(ctx, frame, now, skyHeight, waterHeight)
+    // Mirror the luminous sky across the shoreline, foreshortened into the lake.
+    ctx.save()
+    ctx.globalCompositeOperation = 'screen'
+    ctx.filter = 'blur(1.5px)'
+    for (let row = 0; row < waterHeight; row += 2) {
+      const depth = row / waterHeight
+      const sourceY = (1 - depth) * skyHeight
+      const sourceHeight = Math.min(2 / waterHeight * skyHeight, sourceY)
+      if (sourceHeight <= 0) continue
+      const displacement = ripple(row, depth, now) * (2 + depth * 2.5)
+      ctx.globalAlpha = .30 + depth * .28
+      ctx.drawImage(reflectedSky, 0, sourceY - sourceHeight, width, sourceHeight,
+        displacement, row, width, 2.5)
     }
-    if (goldenReflection) drawReflection(ctx, goldenReflection, now, skyHeight, waterHeight, true)
+    ctx.restore()
+    // Broaden the gold trail into broken, shimmering bands on the rippled surface.
+    const gold = goldenReflection ?? finalStar
+    if (gold) {
+      const length = gold.length ?? 0
+      const samples = length > 0 ? 34 : 7
+      ctx.save()
+      ctx.globalCompositeOperation = 'screen'
+      for (let index = 0; index < samples; index++) {
+        const along = index / samples
+        const x = gold.x - (gold.dx ?? 0) * length * along
+        const sourceY = gold.y - (gold.dy ?? 0) * length * along
+        const depth = 1 - sourceY / skyHeight
+        if (x < -30 || x > width + 30 || depth < 0 || depth > 1) continue
+        const row = depth * waterHeight + (length ? 0 : (index - 3) * 2.8)
+        const shimmer = .65 + .35 * Math.sin(now * 3.2 + index * 2.4)
+        const span = (length ? 20 : 12) + depth * 16
+        const offset = ripple(row, depth, now) * 3
+        const band = ctx.createLinearGradient(x - span + offset, 0, x + span + offset, 0)
+        band.addColorStop(0, 'rgba(255, 228, 181, 0)')
+        band.addColorStop(.5, `rgba(255, 228, 181, ${Math.min(1, gold.light) * (1 - along * .8) * shimmer * .23})`)
+        band.addColorStop(1, 'rgba(255, 228, 181, 0)')
+        ctx.fillStyle = band
+        ctx.fillRect(x - span + offset, row, span * 2, 1.4 + depth)
+      }
+      ctx.restore()
+    }
   }
 
   function tick(timestamp: number) {
     const now = timestamp / 1000
+    settleStar(now)
     if (now >= nextMeteor && width && openSky > 20) {
       meteors.push(makeMeteor(now, width, openSky, firstMeteor))
       firstMeteor = false
@@ -272,7 +306,13 @@ export function animateScene(
         if (Math.random() < .24) {
           meteor.brightness = 1.35
           meteor.length *= 1.35
-          meteor.reflects = true
+          meteor.depth = 1.65
+        }
+        if (Math.random() < .48) {
+          meteor.depth = range(.35, .62)
+          meteor.brightness *= .48
+          meteor.length *= .6
+          meteor.speed *= .72
         }
         meteors.push(meteor)
       }
@@ -307,6 +347,9 @@ export function animateScene(
       skyCtx.clearRect(0, 0, width, skyHeight)
       waterCtx.clearRect(0, 0, width, waterHeight)
       lightCtx.clearRect(0, 0, lighting.width, lighting.height)
+      settleStar(performance.now() / 1000)
+      drawSky(skyCtx, performance.now() / 1000, [])
+      drawWater(waterCtx, performance.now() / 1000, [])
       return
     }
     const now = performance.now() / 1000
@@ -322,6 +365,15 @@ export function animateScene(
   syncMotion()
 
   return {
+    leaveStar(origin?: Reflection) {
+      ember = { x: origin?.x ?? width * .5, y: origin?.y ?? skyHeight * .67, born: performance.now() / 1000 }
+      if (motion.matches) syncMotion()
+    },
+    clearStar() {
+      ember = undefined
+      finalStar = undefined
+      if (motion.matches) syncMotion()
+    },
     illuminate(light?: Reflection) { flare = light },
     skyClearance() { return openSky },
     setGoldReflection(reflection?: Reflection) { goldenReflection = reflection },
@@ -329,12 +381,12 @@ export function animateScene(
     respond() {
       if (motion.matches || document.hidden) return
       const now = performance.now() / 1000
-      response = Array.from({ length: 7 }, (_, group) =>
+      response = Array.from({ length: 9 }, (_, group) =>
         Array.from({ length: 3 }, (_, member) => ({
-          at: now + group * .47 + member * range(.075, .16) + range(0, .055),
+          at: now + group * .43 + member * range(.075, .16) + range(0, .055),
           region: range(.06, .78),
         }))).flat().sort((a, b) => a.at - b.at)
-      nextMeteor = now + 3.65
+      nextMeteor = now + 4.15
     },
   }
 }

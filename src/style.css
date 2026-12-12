@@ -276,13 +276,25 @@ h1 em {
   to { color: #ffe6bd; text-shadow: 0 0 18px rgb(255 189 119 / 70%), 0 0 5px rgb(255 228 185 / 45%); }
 }
 
-.confirmation { align-self: end; padding-bottom: 18svh; }
+.confirmation {
+  position: fixed;
+  top: 58%;
+  left: 50%;
+  width: min(90vw, 46rem);
+  max-width: 90vw;
+  margin: 0;
+  padding: 0;
+  text-align: center;
+  transform: translateX(-50%);
+}
+.confirmation .again { margin-top: 1.35rem; font-size: .8rem; opacity: .72; }
+.confirmation p { display: none; }
 
 .confirmation h2 {
   margin: 0;
   color: var(--ivory);
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: clamp(2.1rem, 3.1vw, 3.6rem);
+  font-size: clamp(2.6rem, 4.3vw, 4.9rem);
   font-weight: 500;
   line-height: .94;
   letter-spacing: -.055em;
@@ -299,7 +311,7 @@ h1 em {
 }
 
 .again { font-size: .91rem; }
-.experience[data-phase="confirmed"] .confirmation { animation: confirmation-in .92s ease-out both; }
+.experience[data-phase="confirmed"] .confirmation { animation: confirmation-fade .92s ease-out both; }
 
 @keyframes confirmation-in {
   from { opacity: 0; transform: translateY(5px); }
@@ -382,7 +394,7 @@ h1 em {
       radial-gradient(ellipse 110% 54% at 24% 44%, rgb(6 11 23 / 38%), transparent 91%),
       linear-gradient(to top, rgb(3 7 13 / 44%), transparent 20%);
   }
-  .wish, .confirmation { padding-block: 1rem 5.3rem; }
+  .wish { padding-block: 1rem 5.3rem; }
   .event { font-size: .76rem; letter-spacing: .17em; }
   h1 { font-size: clamp(3.6rem, 17.6vw, 7rem); }
   .wish-form__controls { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
@@ -396,7 +408,7 @@ h1 em {
 }
 
 @media (max-height: 520px) and (orientation: landscape) {
-  .wish, .confirmation { padding-block: 1.35rem 1.65rem; }
+  .wish { padding-block: 1.35rem 1.65rem; }
   h1 { font-size: clamp(3.3rem, 11svh, 5rem); }
   .subtitle, .wish-form { margin-top: .85rem; }
   .closing { min-height: 2.8rem; padding-bottom: .6rem; }

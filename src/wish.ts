@@ -175,7 +175,7 @@ interface WishEvents {
   skyClearance: () => number
   illuminate: (light?: Reflection) => void
   reflect: (reflection?: Reflection) => void
-  respond: () => void
+  respond: (origin: Reflection) => void
   finish: () => void
 }
 
@@ -253,7 +253,8 @@ export function playWish(canvas: HTMLCanvasElement, echo: HTMLElement, motion: M
     const strength = smooth((elapsed - 2.40) / .72)
     // A single broad pulse grows out of the gathering particles.
     const flare = smooth((elapsed - 2.64) / .49) * (1 - smooth((elapsed - 3.16) / .65))
-    events.illuminate(flare > .001 ? { ...head, light: flare } : undefined)
+    const travelingLight = .42 * smooth(age / .22) * smooth((width + 100 - head.x) / 220)
+    events.illuminate(flare + travelingLight > .001 ? { ...head, light: Math.min(1, flare + travelingLight) } : undefined)
     if (flare > 0) {
       ctx.save()
       ctx.globalCompositeOperation = 'lighter'
@@ -267,12 +268,13 @@ export function playWish(canvas: HTMLCanvasElement, echo: HTMLElement, motion: M
     }
     const leftmostDust = drawDust(elapsed)
 
-    const reflection = (smooth((elapsed - 2.65) / .49) + flare * .65) * smooth((width + 51 - head.x) / 134)
-    events.reflect(reflection > .01 ? { x: head.x - flight.dx * length * .13, y: head.y, light: reflection } : undefined)
+    const reflectedTailX = head.x - flight.dx * length
+    const reflection = (smooth((elapsed - 2.65) / .49) + flare * .65) * smooth((width + 51 - reflectedTailX) / 134)
+    events.reflect(reflection > .01 ? { ...head, length, dx: flight.dx, dy: flight.dy, light: reflection } : undefined)
 
     if (!responded && age > 0 && head.x >= width - Math.min(180, width * .23)) {
       responded = true
-      events.respond()
+      events.respond({ x: Math.min(width * .83, head.x - flight.dx * length * .5), y: head.y - flight.dy * length * .5, light: .8 })
     }
     if (age >= 0 && leftmostDust >= width && trailHasExited(head.x, length, flight.dx, width, goldPadding)) {
       exited = true

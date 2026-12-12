@@ -32,7 +32,8 @@ export interface Meteor {
   flicker: number
   length: number
   brightness: number
-  reflects: boolean
+  depth: number
+  tint: 'silver' | 'warm' | 'blue'
 }
 
 export interface MeteorFrame {
@@ -65,7 +66,8 @@ export function makeMeteor(now: number, width: number, openSky: number, first: b
     flicker: range(2.1, 5.8),
     length: Math.min(reach * (accent ? range(.14, .22) : range(.075, .16)), route.exitDistance * .78 + 25),
     brightness,
-    reflects: accent,
+    depth: accent ? 1.2 : range(.48, .95),
+    tint: ['silver', 'warm', 'blue'][Math.floor(Math.random() * 3)] as Meteor['tint'],
   }
 }
 
@@ -87,7 +89,9 @@ export function sampleMeteor(meteor: Meteor, now: number, width: number): Meteor
 
 const palettes = {
   silver: { haze: '146, 179, 230', edge: '188, 213, 248', core: '241, 247, 255', width: 1, radius: 11 },
-  gold: { haze: '255, 171, 87', edge: '255, 209, 147', core: '255, 247, 223', width: 5.1, radius: 65 },
+  warm: { haze: '211, 197, 176', edge: '242, 232, 214', core: '255, 250, 238', width: 1, radius: 11 },
+  blue: { haze: '137, 177, 228', edge: '188, 215, 250', core: '229, 242, 255', width: 1, radius: 11 },
+  gold: { haze: '241, 192, 125', edge: '255, 224, 174', core: '255, 251, 235', width: 3.5, radius: 65 },
 }
 
 type GlowColor = keyof typeof palettes
@@ -106,7 +110,7 @@ export function drawGlow(ctx: CanvasRenderingContext2D, x: number, y: number, li
   ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2)
 }
 
-export function drawStreak(ctx: CanvasRenderingContext2D, frame: MeteorFrame, dx: number, dy: number, color: GlowColor) {
+export function drawStreak(ctx: CanvasRenderingContext2D, frame: MeteorFrame, dx: number, dy: number, color: GlowColor, depth = 1) {
   const { x, y, length, light, head } = frame
   if (light < .006) return
   const palette = palettes[color]
@@ -121,7 +125,7 @@ export function drawStreak(ctx: CanvasRenderingContext2D, frame: MeteorFrame, dx
     gradient.addColorStop(.38, `rgba(${tint}, ${opacity * .16})`)
     gradient.addColorStop(.8, `rgba(${tint}, ${opacity * .49})`)
     gradient.addColorStop(1, `rgba(${tint}, ${opacity})`)
-    const half = thickness * palette.width
+    const half = thickness * palette.width * depth
     ctx.fillStyle = gradient
     ctx.beginPath()
     ctx.moveTo(tailX, tailY)
@@ -144,5 +148,5 @@ export function drawStreak(ctx: CanvasRenderingContext2D, frame: MeteorFrame, dx
     trail(.78, palette.core, light * .97)
     ctx.restore()
   }
-  drawGlow(ctx, x, y, head, color)
+  drawGlow(ctx, x, y, head, color, depth)
 }

@@ -49,6 +49,7 @@ function updateEcho() {
 
 function confirmWish() {
   scene?.setSignatureActive(false)
+  if (motion.matches) scene?.leaveStar()
   form.reset()
   updateEcho()
   echo.style.removeProperty('opacity')
@@ -85,7 +86,8 @@ form.addEventListener('submit', (event) => {
     skyClearance: () => scene?.skyClearance() ?? 0,
     illuminate: (light) => scene?.illuminate(light),
     reflect: (reflection) => scene?.setGoldReflection(reflection),
-    respond: () => {
+    respond: (origin) => {
+      scene?.leaveStar(origin)
       scene?.setSignatureActive(false)
       scene?.respond()
     },
@@ -97,6 +99,7 @@ form.addEventListener('submit', (event) => {
 again.addEventListener('click', async () => {
   if (experience.dataset.phase !== 'confirmed') return
   const opacity = getComputedStyle(confirmation).opacity
+  scene?.clearStar()
   experience.dataset.phase = 'returning'
   const fade = confirmation.animate([{ opacity }, { opacity: 0 }], { duration: 280, fill: 'forwards', easing: 'ease' })
   await fade.finished

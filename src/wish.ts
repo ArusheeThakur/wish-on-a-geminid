@@ -19,9 +19,9 @@ interface Particle extends Point {
 
 const gatherAt = 1.8
 const launchAt = 3.2
-const flightTime = 1.6
-const longestLag = .43
-const goldPadding = 38
+const flightTime = 2.0
+const longestLag = .64
+const goldPadding = 78
 const mix = (from: number, to: number, amount: number) => from + (to - from) * amount
 
 function sampleWish(echo: HTMLElement, limit: number) {
@@ -73,8 +73,8 @@ function sampleWish(echo: HTMLElement, limit: number) {
   let right = -Infinity
   let totalX = 0
   let totalY = 0
-  for (let y = 1; y < raster.height; y += 3) {
-    for (let x = 1 + (y % 2); x < raster.width; x += 3) {
+  for (let y = 1; y < raster.height; y += 2) {
+    for (let x = 1 + (y % 2); x < raster.width; x += 2) {
       const alpha = data[(y * raster.width + x) * 4 + 3]
       if (alpha <= 80) continue
       points.push([x / ratio, y / ratio, alpha / 255])
@@ -96,7 +96,7 @@ function sampleWish(echo: HTMLElement, limit: number) {
   for (let index = 0; index < points.length; index += stride) {
     const [x, y, coverage] = points[Math.floor(index)]
     const column = (x - left) / Math.max(1, right - left)
-    const lag = Math.random() < .16 ? range(.01, .075) : range(.12, longestLag)
+    const lag = range(.01, longestLag)
     particles.push({
       x: x + rect.left,
       y: y + rect.top,
@@ -131,9 +131,9 @@ const acceleration = (progress: number) => progress * (.46 + .54 * progress)
 
 function makeWishFlight(width: number, height: number, openSky: number, cloudX: number, cloudY: number) {
   const launchY = Math.min(height * .40, openSky * .86)
-  const launchX = width * (width <= 600 ? .53 : .46)
+  const launchX = width * (width <= 600 ? .37 : .32)
   const route = rightwardFlight(width, launchX, launchY, Math.min(36, launchY * .53), 0, goldPadding)
-  const trail = Math.min(Math.hypot(width, height) * .26, width * .45)
+  const trail = Math.min(Math.hypot(width, height) * .39, width * .58)
   const distance = Math.max(route.exitDistance + trail + 2,
     (route.exitDistance + 6) / acceleration(1 - longestLag / flightTime))
 
@@ -173,6 +173,7 @@ function makeWishFlight(width: number, height: number, openSky: number, cloudX: 
 
 interface WishEvents {
   skyClearance: () => number
+  illuminate: (light?: Reflection) => void
   reflect: (reflection?: Reflection) => void
   respond: () => void
   finish: () => void
@@ -190,7 +191,7 @@ export function playWish(canvas: HTMLCanvasElement, echo: HTMLElement, motion: M
   let responded = false
   let exited = false
   let sourceRect = echo.getBoundingClientRect()
-  let wish = sampleWish(echo, canvas.clientWidth <= 600 ? 780 : 1150)
+  let wish = sampleWish(echo, canvas.clientWidth <= 600 ? 1300 : 2100)
   let flight: ReturnType<typeof makeWishFlight>
   const head = { x: 0, y: 0 }
   const pathPoint = { x: 0, y: 0 }
@@ -224,19 +225,19 @@ export function playWish(canvas: HTMLCanvasElement, echo: HTMLElement, motion: M
       if (strength < .015) continue
 
       const gatherStart = gatherAt + p.lag * .22
-      const gatherEnd = 2.97 + p.lag * .46
+      const gatherEnd = 3.02 + p.lag * .62
       const gather = smooth((elapsed - gatherStart) / (gatherEnd - gatherStart))
       let x = p.x + p.driftX * lift + 13 * p.spread * Math.sin(lift * 3.1)
       let y = p.y - p.lift * lift + 11 * p.spread * Math.sin(lift * 2.5)
       if (gather > 0) {
         flight.at(elapsed - p.lag * lagGrowth, pathPoint)
-        const wakeWidth = p.spread * (2.8 + p.lag * 37) * (.72 + .28 * Math.sin(elapsed * 4 + p.size))
+        const wakeWidth = p.spread * (2.8 + p.lag * 30) * (.72 + .28 * Math.sin(elapsed * 4 + p.size))
         const arc = p.spread * Math.sin(Math.PI * gather) * 34
         x = mix(x, pathPoint.x - flight.dy * wakeWidth, gather) + arc
         y = mix(y, pathPoint.y + flight.dx * wakeWidth, gather) - Math.abs(arc * .6)
       }
-      const opacity = strength * mix(.86, .33 - p.lag * .36, gather)
-      const radius = p.size * mix(1.74 + .32 * opening, .92 + p.lag * .19, gather)
+      const opacity = strength * mix(.98, .68 - p.lag * .28, gather)
+      const radius = p.size * mix(2.05 + .42 * opening, 1.52 + p.lag * .30, gather)
       leftmost = Math.min(leftmost, x - radius)
       ctx.globalAlpha = opacity
       ctx.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2)
@@ -249,7 +250,16 @@ export function playWish(canvas: HTMLCanvasElement, echo: HTMLElement, motion: M
     const traveled = flight.at(elapsed, head)
     const age = elapsed - launchAt
     const length = Math.min(traveled, flight.trail * (.37 + .63 * smooth(age / .76)))
-    const strength = smooth((elapsed - 2.54) / .64)
+    const strength = smooth((elapsed - 2.40) / .72)
+    // A single broad pulse grows out of the gathering particles.
+    const flare = smooth((elapsed - 2.64) / .49) * (1 - smooth((elapsed - 3.16) / .65))
+    events.illuminate(flare > .001 ? { ...head, light: flare } : undefined)
+    if (flare > 0) {
+      ctx.save()
+      ctx.globalCompositeOperation = 'lighter'
+      drawGlow(ctx, head.x, head.y, flare * .65, 'gold', 1.8)
+      ctx.restore()
+    }
     if (age >= 0) {
       drawStreak(ctx, { ...head, length, light: strength, head: strength }, flight.dx, flight.dy, 'gold')
     } else {
@@ -257,10 +267,10 @@ export function playWish(canvas: HTMLCanvasElement, echo: HTMLElement, motion: M
     }
     const leftmostDust = drawDust(elapsed)
 
-    const reflection = smooth((elapsed - 2.89) / .57) * smooth((width + 51 - head.x) / 134)
+    const reflection = (smooth((elapsed - 2.65) / .49) + flare * .65) * smooth((width + 51 - head.x) / 134)
     events.reflect(reflection > .01 ? { x: head.x - flight.dx * length * .13, y: head.y, light: reflection } : undefined)
 
-    if (!responded && age > 0 && head.x >= width - 54) {
+    if (!responded && age > 0 && head.x >= width - Math.min(180, width * .23)) {
       responded = true
       events.respond()
     }
@@ -273,10 +283,11 @@ export function playWish(canvas: HTMLCanvasElement, echo: HTMLElement, motion: M
     const elapsed = (timestamp - start) / 1000
     const resized = resize()
     ctx.clearRect(0, 0, width, height)
-    if (motion.matches || elapsed >= 6.15 && exited) {
+    if (motion.matches || elapsed >= 6.8 && exited) {
       echo.style.removeProperty('mask-image')
       echo.style.removeProperty('opacity')
       events.reflect()
+      events.illuminate()
       events.finish()
       return
     }
@@ -285,7 +296,7 @@ export function playWish(canvas: HTMLCanvasElement, echo: HTMLElement, motion: M
     if (resized || handoff) {
       const rect = echo.getBoundingClientRect()
       if (elapsed < gatherAt && (rect.x !== sourceRect.x || rect.y !== sourceRect.y || rect.width !== sourceRect.width)) {
-        wish = sampleWish(echo, width <= 600 ? 780 : 1150)
+        wish = sampleWish(echo, width <= 600 ? 1300 : 2100)
         sourceRect = rect
       }
       flight = makeWishFlight(width, height, events.skyClearance() || height * .5, wish.bounds.centerX, wish.bounds.centerY)

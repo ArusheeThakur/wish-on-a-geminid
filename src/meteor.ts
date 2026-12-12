@@ -87,7 +87,7 @@ export function sampleMeteor(meteor: Meteor, now: number, width: number): Meteor
 
 const palettes = {
   silver: { haze: '146, 179, 230', edge: '188, 213, 248', core: '241, 247, 255', width: 1, radius: 11 },
-  gold: { haze: '255, 171, 87', edge: '255, 209, 147', core: '255, 247, 223', width: 2.15, radius: 36 },
+  gold: { haze: '255, 171, 87', edge: '255, 209, 147', core: '255, 247, 223', width: 5.1, radius: 65 },
 }
 
 type GlowColor = keyof typeof palettes
@@ -135,9 +135,14 @@ export function drawStreak(ctx: CanvasRenderingContext2D, frame: MeteorFrame, dx
   }
 
   if (length >= 1) {
+    ctx.save()
+    if (color === 'gold') ctx.filter = 'blur(5px)'
     trail(5.5, palette.haze, light * .16)
+    if (color === 'gold') ctx.filter = 'blur(2px)'
     trail(2.45, palette.edge, light * .35)
+    ctx.filter = 'none'
     trail(.78, palette.core, light * .97)
+    ctx.restore()
   }
   drawGlow(ctx, x, y, head, color)
 }

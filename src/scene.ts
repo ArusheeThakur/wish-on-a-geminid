@@ -93,6 +93,12 @@ export function animateScene(
   const [skyCtx, waterCtx, textureCtx] = contexts
 
   const starSprite = makeStarSprite()
+  const lighting = document.createElement('canvas')
+  lighting.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:screen;pointer-events:none'
+  stage.querySelector('.shade')!.before(lighting)
+  const lightCtx = lighting.getContext('2d')!
+  let ridge: number[] = []
+  let flare: Reflection | undefined
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const rippleMargin = 5
   let width = 0
@@ -130,6 +136,8 @@ export function animateScene(
     // The leftmost mountain peaks are below this line in the master photograph.
     openSky = Math.max(0, imageY + photoHeight * scale * .51)
     waterHeight = height - skyHeight
+    lighting.width = Math.ceil(width)
+    lighting.height = Math.ceil(height)
     water.style.top = `${skyHeight}px`
 
     waterRatio = Math.min(window.devicePixelRatio, 1.35)
@@ -139,6 +147,17 @@ export function animateScene(
     waterTexture.height = water.height
     hasWaterTexture = photo.complete && photo.naturalWidth > 0
     if (hasWaterTexture) {
+      if (!ridge.length) {
+        // Trace the supplied photograph's skyline in source-relative coordinates.
+        const guides = [[0,210],[33,226],[57,218],[82,234],[106,234],[138,219],[153,234],[167,239],[184,255],[201,255],[220,271],[237,267],[258,258],[274,275],[290,286],[306,283],[321,290],[334,288],[349,301],[364,291],[379,284],[397,284],[413,271],[425,269],[434,263],[451,273],[469,274],[487,285],[511,278],[534,274],[559,274],[581,265],[606,255],[633,251],[657,244],[689,236]]
+        for (let x = 0; x < 680; x++) {
+          const sourceX = x * 689 / 679
+          const next = guides.findIndex(point => point[0] >= sourceX)
+          const [ax, ay] = guides[Math.max(0, next - 1)]
+          const [bx, by] = guides[next]
+          ridge.push((ay + (by - ay) * (sourceX - ax) / Math.max(1, bx - ax)) * 383 / 388)
+        }
+      }
       // Duplicate the edge pixels so horizontal shifts always have valid texture to sample.
       const x = (imageX + rippleMargin) * waterRatio
       const y = (imageY - skyHeight) * waterRatio
@@ -151,6 +170,48 @@ export function animateScene(
         textureCtx.drawImage(photo, photoWidth - 1, 0, 1, photoHeight, right - 1, y, waterTexture.width - right + 1, drawnHeight)
       }
     }
+  }
+
+  function drawLighting() {
+    lightCtx.clearRect(0, 0, lighting.width, lighting.height)
+    if (!flare) return
+    const { x, y, light } = flare
+    const radius = Math.min(width * .46, 480)
+    const glow = lightCtx.createRadialGradient(x, y, 0, x, y, radius)
+    glow.addColorStop(0, `rgba(255, 212, 153, ${light * .22})`)
+    glow.addColorStop(.28, `rgba(218, 153, 87, ${light * .09})`)
+    glow.addColorStop(1, 'rgba(160, 102, 50, 0)')
+    lightCtx.fillStyle = glow
+    lightCtx.fillRect(0, 0, width, skyHeight)
+    const sourceScale = photo.naturalWidth / 680 * scale
+    lightCtx.save()
+    lightCtx.beginPath()
+    ridge.forEach((row, column) => {
+      const px = imageX + column * sourceScale
+      const py = imageY + row * sourceScale
+      if (column === 0) lightCtx.moveTo(px, py)
+      else lightCtx.lineTo(px, py)
+    })
+    const rim = lightCtx.createLinearGradient(x - radius, 0, x + radius, 0)
+    rim.addColorStop(0, 'rgba(255, 198, 120, 0)')
+    rim.addColorStop(.5, `rgba(255, 211, 156, ${light * .28})`)
+    rim.addColorStop(1, 'rgba(255, 198, 120, 0)')
+    lightCtx.strokeStyle = rim
+    lightCtx.lineWidth = 2.2
+    lightCtx.filter = 'blur(2.6px)'
+    lightCtx.shadowColor = `rgba(255, 182, 104, ${light * .6})`
+    lightCtx.shadowBlur = 8
+    lightCtx.stroke()
+    lightCtx.restore()
+    lightCtx.save()
+    lightCtx.translate(x, skyHeight - 8)
+    lightCtx.scale(radius * 1.1, 25)
+    const mistGlow = lightCtx.createRadialGradient(0, 0, 0, 0, 0, 1)
+    mistGlow.addColorStop(0, `rgba(255, 210, 149, ${light * .19})`)
+    mistGlow.addColorStop(1, 'rgba(255, 210, 149, 0)')
+    lightCtx.fillStyle = mistGlow
+    lightCtx.fillRect(-1, -1, 2, 2)
+    lightCtx.restore()
   }
 
   function drawSky(ctx: CanvasRenderingContext2D, now: number, frames: { meteor: Meteor; frame: MeteorFrame }[]) {
@@ -206,7 +267,15 @@ export function animateScene(
 
     while (response.length && now >= response[0].at) {
       const { at, region } = response.shift()!
-      if (now - at < .4 && openSky > 20) meteors.push(makeMeteor(at, width, openSky, false, region))
+      if (now - at < .4 && openSky > 20) {
+        const meteor = makeMeteor(at, width, openSky, false, region)
+        if (Math.random() < .24) {
+          meteor.brightness = 1.35
+          meteor.length *= 1.35
+          meteor.reflects = true
+        }
+        meteors.push(meteor)
+      }
     }
 
     silverLight += ((signatureActive ? .71 : 1) - silverLight) * .13
@@ -227,6 +296,7 @@ export function animateScene(
       previousWaterDraw = now
     }
     animation = requestAnimationFrame(tick)
+    drawLighting()
   }
 
   function syncMotion() {
@@ -236,6 +306,7 @@ export function animateScene(
     if (motion.matches || document.hidden) {
       skyCtx.clearRect(0, 0, width, skyHeight)
       waterCtx.clearRect(0, 0, width, waterHeight)
+      lightCtx.clearRect(0, 0, lighting.width, lighting.height)
       return
     }
     const now = performance.now() / 1000
@@ -251,17 +322,19 @@ export function animateScene(
   syncMotion()
 
   return {
+    illuminate(light?: Reflection) { flare = light },
     skyClearance() { return openSky },
     setGoldReflection(reflection?: Reflection) { goldenReflection = reflection },
     setSignatureActive(active: boolean) { signatureActive = active },
     respond() {
       if (motion.matches || document.hidden) return
       const now = performance.now() / 1000
-      response = [[.02, .68], [.38, .22], [.79, .75], [1.27, .42], [1.76, .56]].map(([offset, region]) => ({
-        at: now + offset + range(0, .09),
-        region: region + range(-.035, .035),
-      }))
-      nextMeteor = now + range(2.15, 2.6)
+      response = Array.from({ length: 7 }, (_, group) =>
+        Array.from({ length: 3 }, (_, member) => ({
+          at: now + group * .47 + member * range(.075, .16) + range(0, .055),
+          region: range(.06, .78),
+        }))).flat().sort((a, b) => a.at - b.at)
+      nextMeteor = now + 3.65
     },
   }
 }

@@ -83,6 +83,7 @@ form.addEventListener('submit', (event) => {
   scene?.setSignatureActive(true)
   const playing = playWish(canvas, echo, motion, {
     skyClearance: () => scene?.skyClearance() ?? 0,
+    illuminate: (light) => scene?.illuminate(light),
     reflect: (reflection) => scene?.setGoldReflection(reflection),
     respond: () => {
       scene?.setSignatureActive(false)

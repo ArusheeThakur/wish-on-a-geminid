@@ -276,11 +276,13 @@ h1 em {
   to { color: #ffe6bd; text-shadow: 0 0 18px rgb(255 189 119 / 70%), 0 0 5px rgb(255 228 185 / 45%); }
 }
 
+.confirmation { align-self: end; padding-bottom: 18svh; }
+
 .confirmation h2 {
   margin: 0;
   color: var(--ivory);
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: clamp(3.2rem, 5.4vw, 6rem);
+  font-size: clamp(2.1rem, 3.1vw, 3.6rem);
   font-weight: 500;
   line-height: .94;
   letter-spacing: -.055em;
@@ -292,7 +294,7 @@ h1 em {
 .confirmation p {
   margin: 1.35rem 0 1.75rem;
   color: var(--soft-ivory);
-  font-size: clamp(1rem, 1.45vw, 1.2rem);
+  font-size: clamp(.95rem, 1.2vw, 1.06rem);
   line-height: 1.5;
 }
 

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.vercel/
+review/
+*.local
+*.log
+.DS_Store

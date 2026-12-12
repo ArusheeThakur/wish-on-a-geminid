@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#090f1b" />
+    <meta name="description" content="A quiet corner of the sky for the Geminid meteor shower, December 13–14, 2026." />
+    <link rel="icon" href="data:," />
+    <title>Wish on a Geminid.</title>
+  </head>
+  <body>
+    <div class="scene" aria-hidden="true">
+      <img class="landscape" src="/landscape/midnight-lake.webp" width="2720" height="1530" alt="" fetchpriority="high" />
+      <canvas class="sky"></canvas>
+      <canvas class="water"></canvas>
+      <div class="mist">
+        <img src="/landscape/lake-mist.webp" alt="" />
+      </div>
+      <div class="shade"></div>
+      <img class="vegetation vegetation--left" src="/landscape/vegetation-left.webp" alt="" />
+      <img class="vegetation vegetation--right" src="/landscape/vegetation-right.webp" alt="" />
+    </div>
+
+    <main class="experience">
+      <section class="wish" aria-labelledby="wish-title">
+        <p class="event">The Geminids <span aria-hidden="true">·</span> Dec 13–14, 2026</p>
+        <h1 id="wish-title">Wish on a <em>Geminid.</em></h1>
+        <p class="subtitle">The universe is taking requests tonight.</p>
+
+        <form class="wish-form">
+          <div class="wish-form__controls">
+            <label class="visually-hidden" for="wish">Your wish</label>
+            <input id="wish" name="wish" type="text" placeholder="I wish for..." maxlength="100" autocomplete="off" required />
+            <button class="release" type="submit">Release your wish <span aria-hidden="true">↗</span></button>
+          </div>
+          <p class="wish-form__status" role="status"></p>
+        </form>
+      </section>
+
+      <footer class="closing">
+        <p>For those who can't see the sky tonight.</p>
+        <button class="sound" type="button" aria-label="Sound unavailable" disabled>
+          <span class="sound__icon" aria-hidden="true"></span>
+          <span>Sound</span>
+        </button>
+      </footer>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

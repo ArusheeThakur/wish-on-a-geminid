@@ -175,7 +175,7 @@ interface WishEvents {
   skyClearance: () => number
   illuminate: (light?: Reflection) => void
   reflect: (reflection?: Reflection) => void
-  respond: (origin: Reflection) => void
+  respond: () => void
   finish: () => void
 }
 
@@ -274,7 +274,7 @@ export function playWish(canvas: HTMLCanvasElement, echo: HTMLElement, motion: M
 
     if (!responded && age > 0 && head.x >= width - Math.min(180, width * .23)) {
       responded = true
-      events.respond({ x: Math.min(width * .83, head.x - flight.dx * length * .5), y: head.y - flight.dy * length * .5, light: .8 })
+      events.respond()
     }
     if (age >= 0 && leftmostDust >= width && trailHasExited(head.x, length, flight.dx, width, goldPadding)) {
       exited = true

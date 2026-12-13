@@ -1,4 +1,4 @@
-import { drawGlow, smooth, drawStreak, makeMeteor, range, sampleMeteor, type Meteor, type MeteorFrame } from './meteor'
+import { drawStreak, makeMeteor, range, sampleMeteor, type Meteor, type MeteorFrame } from './meteor'
 
 // Coordinates of individual stars in the supplied 2720 × 1530 landscape.
 const starPositions = [
@@ -60,21 +60,6 @@ export function animateScene(
   const starSprite = makeStarSprite()
   const reflectedSky = document.createElement('canvas')
   const reflectedCtx = reflectedSky.getContext('2d')!
-  let ember: { x: number; y: number; born: number } | undefined
-  let finalStar: Reflection | undefined
-
-  function settleStar(now: number) {
-    if (!ember) { finalStar = undefined; return }
-    const progress = motion.matches ? 1 : smooth((now - ember.born) / 1.9)
-    const starX = width * .5
-    const starY = skyHeight * .67
-    const shimmer = motion.matches ? .86 : .76 + .12 * Math.sin(now * 2.1) + .07 * Math.sin(now * 3.7)
-    finalStar = {
-      x: ember.x + (starX - ember.x) * progress,
-      y: ember.y + (starY - ember.y) * progress,
-      light: shimmer,
-    }
-  }
   const lighting = document.createElement('canvas')
   lighting.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:screen;pointer-events:none'
   stage.querySelector('.shade')!.before(lighting)
@@ -219,10 +204,6 @@ export function animateScene(
       const gold = goldenReflection
       drawStreak(reflectedCtx, { ...gold, length: gold.length ?? 0, head: gold.head ?? gold.light }, gold.dx ?? 1, gold.dy ?? 0, 'gold')
     }
-    if (finalStar) {
-      drawGlow(ctx, finalStar.x, finalStar.y, finalStar.light, 'gold', .36)
-      drawGlow(reflectedCtx, finalStar.x, finalStar.y, finalStar.light, 'gold', .36)
-    }
   }
 
   function drawWater(ctx: CanvasRenderingContext2D, now: number, frames: { meteor: Meteor; frame: MeteorFrame }[]) {
@@ -263,7 +244,7 @@ export function animateScene(
     }
     ctx.restore()
     // Broaden the gold trail into broken, shimmering bands on the rippled surface.
-    const gold = goldenReflection ?? finalStar
+    const gold = goldenReflection
     if (gold) {
       const length = gold.length ?? 0
       const samples = length > 0 ? 34 : 7
@@ -292,7 +273,6 @@ export function animateScene(
 
   function tick(timestamp: number) {
     const now = timestamp / 1000
-    settleStar(now)
     if (now >= nextMeteor && width && openSky > 20) {
       meteors.push(makeMeteor(now, width, openSky, firstMeteor))
       firstMeteor = false
@@ -347,7 +327,6 @@ export function animateScene(
       skyCtx.clearRect(0, 0, width, skyHeight)
       waterCtx.clearRect(0, 0, width, waterHeight)
       lightCtx.clearRect(0, 0, lighting.width, lighting.height)
-      settleStar(performance.now() / 1000)
       drawSky(skyCtx, performance.now() / 1000, [])
       drawWater(waterCtx, performance.now() / 1000, [])
       return
@@ -365,15 +344,6 @@ export function animateScene(
   syncMotion()
 
   return {
-    leaveStar(origin?: Reflection) {
-      ember = { x: origin?.x ?? width * .5, y: origin?.y ?? skyHeight * .67, born: performance.now() / 1000 }
-      if (motion.matches) syncMotion()
-    },
-    clearStar() {
-      ember = undefined
-      finalStar = undefined
-      if (motion.matches) syncMotion()
-    },
     illuminate(light?: Reflection) { flare = light },
     skyClearance() { return openSky },
     setGoldReflection(reflection?: Reflection) { goldenReflection = reflection },
